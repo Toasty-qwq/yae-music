@@ -162,6 +162,13 @@ class Doctor:
         if code != 200:
             self._end(step, "skip", "Couldn't read the app's settings from Discord.")
             return
+        pub = self._step("Others can add the bot")
+        if app.get("bot_public") is False:
+            self._end(pub, "warn", "The bot is private, so only you can add it: Discord tells everyone else \"This "
+                                   "integration is private\". Developer Portal → your app → Bot → turn on Public Bot, "
+                                   "and save.", {"label": "Developer Portal", "href": PORTAL})
+        else:
+            self._end(pub, "ok", "The bot is public: anyone with the invite link can add it to their server.")
         flags = app.get("flags") or 0
         off = [name for name, bits in (("Server Members", MEMBERS), ("Message Content", CONTENT)) if not flags & bits]
         if off:

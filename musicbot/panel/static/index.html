@@ -530,11 +530,19 @@ function route() {
   if (screen === "settings") loadSettings();
   if (screen === "upkeep") loadUpkeep();
   if (screen === "logs") { unseenErrors = 0; paintErrCount(); scrollLogs(true); }
-  if (screen === "servers") window.dashRoute(rest);
-  if (screen === "commands") window.showGuide();
-  if (screen === "profile") window.showProfile();
+  if (screen === "servers") dash("dashRoute", rest);
+  if (screen === "commands") dash("showGuide");
+  if (screen === "profile") dash("showProfile");
 }
 addEventListener("hashchange", route);
+// dashboard.js draws Servers, Commands and Bot profile. It can arrive after this script has already
+// opened one of them (a slow link, or a proxy such as Cloudflare's Rocket Loader that loads scripts
+// late and out of order), so a call waits for it instead of failing and leaving the page blank.
+function dash(name, ...args) {
+  if (window[name]) return window[name](...args);
+  const asked = screen;  // drawn only if that's still the page open when it arrives
+  addEventListener("dash-ready", () => { if (screen === asked && window[name]) window[name](...args); }, {once: true});
+}
 $("#railtoggle").onclick = () => document.body.classList.toggle("rail-open");
 
 /* ---------- theme ---------- */

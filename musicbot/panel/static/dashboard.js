@@ -1151,4 +1151,5 @@ window.showGuide = () => {
       ${g.cmds.map(([c, w, who]) => `<tr><td class="mono" style="white-space:nowrap">${esc(c)}</td><td>${esc(w)}</td><td>${who === "everyone" ? '<span class="pill ok">Everyone</span>' : `<span class="pill ghost">${esc(who)}</span>`}</td></tr>`).join("")}
       </tbody></table></div>` : '<p class="muted">No commands: it works by itself once it is set up.</p>'}</div></section>`).join("")}</div>`;
 };
+dispatchEvent(new Event("dash-ready"));  // index.html waits for this if it asked before we loaded
 })();
