@@ -188,3 +188,36 @@
 .land-top-btns{gap:8px;flex-wrap:nowrap}
 .land{padding-top:32px}
 @media (max-width:520px){#land-top-invite{display:none}}
+
+/* Side menu for Discord sign-ins: their servers (version 1) or a server's tabs (version 2) */
+#rail .rail-nav{min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--band-rule) transparent}
+.rail-dash{padding:2px 0 8px}
+.rail-dash .sec{padding:10px 18px 4px 30px}
+.navlink.sub{min-height:36px;padding:6px 14px 6px 30px;font-size:13px;gap:10px}
+.navlink.sub:hover{padding-left:34px}
+.navlink.sub .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.navlink .ri{width:22px;height:22px;border-radius:50%;flex:none;object-fit:cover;border:1.5px solid var(--band-rule)}
+.navlink .ri-letter,.rail-gname .ri-letter{display:inline-grid;place-items:center;font-size:11px;font-weight:800;
+  background:var(--band-rule);color:var(--band-fg)}
+.navlink .nk{width:22px;height:22px;flex:none;display:inline-grid;place-items:center;font-size:13px;font-weight:800;color:var(--sakura)}
+.navlink[aria-current="page"] .nk{color:inherit}
+.navlink.sub.add{color:var(--band-mid)}
+.rail-note{margin:4px 18px 6px 30px;font-size:12px;color:var(--band-mid)}
+.rail-back{display:block;margin:6px 18px 2px 30px;font-family:var(--mono);font-size:10px;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--sakura);text-decoration:none}
+.rail-back:hover{text-decoration:underline}
+.rail-gname{display:flex;align-items:center;gap:10px;padding:6px 14px 2px 30px;font-family:var(--disp);font-size:13px;
+  color:var(--band-fg);min-width:0}
+.rail-gname .ri{width:26px;height:26px;border-radius:50%;flex:none;object-fit:cover;border:1.5px solid var(--band-rule)}
+.rail-gname .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the owner's "See what users see" */
+.rail-preview{position:relative;z-index:2;margin:10px 14px 0;justify-content:center;width:calc(100% - 28px)}
+/* the bar over a preview */
+.preview-bar{position:sticky;top:0;z-index:calc(var(--z-nav) + 1);display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;
+  padding:10px 16px;background:var(--plum);color:#fff;border-bottom:var(--edge) solid var(--slab-bg);font-size:13px}
+.preview-bar .pv-what{display:inline-flex;align-items:center;gap:8px}
+.preview-bar .pv-live{font-family:var(--mono);font-size:11px;letter-spacing:.04em;opacity:.9}
+.preview-bar .seg button{background:color-mix(in srgb,#000 22%,transparent);color:#fff}
+.preview-bar .seg button[aria-pressed="true"]{background:#fff;color:var(--plum)}
+.preview-bar .btnrow{margin-left:auto;gap:8px}
+.preview-bar .btn.ghost{color:#fff;border-color:#fff}

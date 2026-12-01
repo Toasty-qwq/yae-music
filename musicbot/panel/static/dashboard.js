@@ -37,6 +37,7 @@ const EMPTY_EMBED = {enabled: false, color: "#f2879f", author_name: "", author_i
 const newMessage = (content = "") => ({content, embed: JSON.parse(JSON.stringify(EMPTY_EMBED))});
 
 let G = null;           // the open server
+let GUILDS = null;      // the last server list, for the side menu (version 1)
 let tab = "welcome";
 let editing = null;     // what an editor on the current tab is working on (a copy), or null
 let casePage = 0, caseUser = "";
@@ -223,6 +224,7 @@ window.dashRoute = async parts => {
 function showProblem(text) {
   root().innerHTML = emptyState("hurt", "This server can't be opened", esc(text)) +
     `<div class="btnrow" style="justify-content:center"><a class="btn" href="#servers"><span class="p5-hl" aria-hidden="true"></span><span>All servers</span></a></div>`;
+  window.paintRail();
 }
 
 async function showPicker(refresh = false) {
@@ -231,7 +233,8 @@ async function showPicker(refresh = false) {
   root().innerHTML = loading("Finding the servers you can manage");
   let data;
   try { data = await api("/api/dash/guilds" + (refresh ? "?refresh=1" : "")); } catch (e) { return showProblem(e.message); }
-  const owner = window.ME && ME.kind === "owner";
+  GUILDS = data;
+  const owner = !window.asUser();
   const perm = data.need === "manage_guild" ? "Manage Server" : "Administrator";
   const addable = data.addable || [];
   const icon = g => g.icon ? `<img src="${esc(g.icon)}" alt="" width="56" height="56" style="border-radius:50%;border:2.5px solid var(--slab-bg)">`
@@ -268,7 +271,45 @@ async function showPicker(refresh = false) {
   }
   const r = $("#pk-refresh");
   if (r) r.onclick = () => showPicker(true);
+  window.paintRail();
 }
+
+/* =====================================================================================
+   The side menu for people who sign in with Discord (and the owner's preview of it)
+   version 1 ("servers"): their servers listed under Servers
+   version 2 ("tabs"):    the open server's tabs, grouped as on the shelf (the server list until one is open)
+   ===================================================================================== */
+let railCounts = {};
+let railLoading = false;
+const railIcon = g => g.icon ? `<img class="ri" src="${esc(g.icon)}" alt="">` : `<span class="ri ri-letter" aria-hidden="true">${esc(g.name.slice(0, 1))}</span>`;
+window.paintRail = () => {
+  const host = $("#rail-dash");
+  const lay = window.userLayout && window.userLayout();
+  if (!lay || screen !== "servers") { host.hidden = true; host.innerHTML = ""; return; }
+  host.hidden = false;
+  const open = G ? G.guild.id : null;
+  if (lay === "servers" || !G) {
+    if (!GUILDS) {
+      host.innerHTML = `<p class="rail-note">Loading your servers…</p>`;
+      if (!railLoading) {
+        railLoading = true;
+        api("/api/dash/guilds").then(d => { GUILDS = d; }).catch(() => { GUILDS = {guilds: [], addable: []}; })
+          .finally(() => { railLoading = false; window.paintRail(); });
+      }
+      return;
+    }
+    const add = (GUILDS.addable || []).length;
+    host.innerHTML = GUILDS.guilds.map(g => `<a class="navlink sub" href="#servers/${g.id}"${g.id === open ? ' aria-current="page"' : ""}>${railIcon(g)}<span class="nm">${esc(g.name)}</span></a>`).join("") +
+      (add ? `<a class="navlink sub add" href="#servers"><span class="ri ri-letter" aria-hidden="true">+</span><span class="nm">Add the bot</span><span class="count">${add}</span></a>` : "") +
+      (!GUILDS.guilds.length && !add ? `<p class="rail-note">No servers yet.</p>` : "");
+    return;
+  }
+  const groups = [...new Set(TABS.map(t => t.group))];
+  host.innerHTML = `<a class="rail-back" href="#servers">← All servers</a>
+    <div class="rail-gname">${railIcon(G.guild)}<span class="nm">${esc(G.guild.name)}</span></div>` +
+    groups.map(gr => `<div class="sec">${esc(gr)}</div>` + TABS.filter(t => t.group === gr).map(t =>
+      `<a class="navlink sub" href="#servers/${G.guild.id}/${t.id}"${t.id === tab ? ' aria-current="page"' : ""}><span class="nk" aria-hidden="true">${t.kanji}</span><span class="nm">${t.label}</span>${railCounts[t.id] ? `<span class="count">${railCounts[t.id]}</span>` : ""}</a>`).join("")).join("");
+};
 
 function intentsNote(i) {
   if (!i || (i.members && i.message_content)) return "";
@@ -290,12 +331,14 @@ function showGuild() {
       <p class="lede">${g.members ?? "?"} members. Each panel saves on its own.</p>
     </div>${g.icon ? `<img class="fh-fox" src="${esc(g.icon)}" alt="" width="92" height="92" style="border-radius:50%;border:2.5px solid var(--slab-bg)">` : ""}</header>
     ${intentsNote(G.intents)}${missing}
-    <nav class="shelf" role="tablist" aria-label="Server settings" style="margin-bottom:24px"><span class="shelf-rope" aria-hidden="true"></span>
+    ${window.userLayout() === "tabs" ? "" : `<nav class="shelf" role="tablist" aria-label="Server settings" style="margin-bottom:24px"><span class="shelf-rope" aria-hidden="true"></span>
       ${groups.map(gr => `<div class="shelf-group"><span class="sg-label">${gr}</span>${TABS.filter(t => t.group === gr).map(t =>
         `<button class="slipbtn" type="button" role="tab" aria-selected="${t.id === tab}" data-tab="${t.id}"><span class="sl-cord" aria-hidden="true"></span><span class="sl-kanji" aria-hidden="true">${t.kanji}</span><span class="sl-label">${t.label}</span>${count[t.id] ? `<span class="n">${count[t.id]}</span>` : ""}</button>`).join("")}</div>`).join("")}
-    </nav>
+    </nav>`}
     <div id="tab-body"></div>`;
   root().querySelectorAll(".slipbtn").forEach(b => b.onclick = () => { location.hash = `#servers/${g.id}/${b.dataset.tab}`; });
+  railCounts = count;
+  window.paintRail();
   ({welcome: tabWelcome, roles: tabRoles, forum: tabForum, messages: tabMessages, tags: tabTags, replies: tabReplies,
     starboard: tabStarboard, suggestions: tabSuggestions, moderation: tabModeration, logging: tabLogging,
     "vc-generators": tabVcGenerators, "vc-controls": tabVcControls, "vc-extras": tabVcExtras,

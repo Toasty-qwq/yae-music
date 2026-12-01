@@ -90,10 +90,12 @@
       <img class="mascot rail-mark" src="/ds/mascots/fox-prowl.gif" alt="" width="44" height="44" draggable="false">
       <span><span class="wm" id="rail-name">Yae Music</span><span class="tag" id="rail-tag">Control panel</span></span>
     </a>
+    <button class="btn sm ghost rail-preview" type="button" id="preview-btn" data-owner><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg><span>See what users see</span></button>
     <div class="rail-nav">
       <div class="sec">The bot</div>
       <a class="navlink" href="#overview" data-tab="overview" data-owner><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"/></svg><span>Overview</span></a>
       <a class="navlink" href="#servers" data-tab="servers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 19v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V19M9.5 9.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM21 19v-1.5a4 4 0 0 0-3-3.9M16 3.6a4 4 0 0 1 0 7.8"/></svg><span>Servers</span></a>
+      <div class="rail-dash" id="rail-dash" hidden></div>
       <a class="navlink" href="#commands" data-tab="commands"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v14H5zM8.5 9.5l2.5 2.5-2.5 2.5M13 15h3"/></svg><span>Commands</span></a>
       <a class="navlink" href="#profile" data-tab="profile" data-owner><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21a8 8 0 0 1 16 0"/></svg><span>Bot profile</span></a>
       <a class="navlink" href="#logs" data-tab="logs" data-owner><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18H6zM9 7h6M9 11h6M9 15h3"/></svg><span>Logs</span><span class="count alarm" id="err-count" hidden></span></a>
@@ -117,6 +119,18 @@
   </nav>
 
   <div id="col">
+    <div class="preview-bar" id="preview-bar" role="region" aria-label="Preview" hidden>
+      <span class="pv-what"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg><b>Preview:</b> what people who sign in with Discord see</span>
+      <div class="seg" role="group" aria-label="Side menu version" id="pv-seg">
+        <button type="button" data-layout="servers" aria-pressed="true">1 · Servers in the menu</button>
+        <button type="button" data-layout="tabs" aria-pressed="false">2 · Settings in the menu</button>
+      </div>
+      <span class="pv-live" id="pv-live"></span>
+      <div class="btnrow">
+        <button class="btn sm primary" type="button" id="pv-use"><span class="p5-hl" aria-hidden="true"></span><span>Use this for everyone</span></button>
+        <button class="btn sm ghost" type="button" id="pv-exit"><span>Back to admin</span></button>
+      </div>
+    </div>
     <header id="topbar">
       <button class="btn sm ghost icon" type="button" id="railtoggle" aria-label="Open the menu" style="display:none"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <div class="crumbs"><span class="t" id="crumb-t">Overview</span><span class="s" id="crumb-s"></span></div>
@@ -518,9 +532,14 @@ const SCREENS = {overview: "Overview", servers: "Servers", commands: "Commands",
 const PUBLIC_SCREENS = ["servers"];  // what a Discord sign-in can open
 let screen = "overview";
 window.ME = {kind: null, user: null};
+// Discord sign-ins, and the owner while previewing, get the user's chrome.
+const asUser = window.asUser = () => ME.kind !== "owner" || !!ME.preview;
+let previewLayout = "servers";
+// Which side menu a user gets: "servers" (version 1) or "tabs" (version 2); null for the owner's own view.
+window.userLayout = () => !asUser() ? null : ME.preview ? previewLayout : ME.layout || "servers";
 function route() {
   const [want, ...rest] = location.hash.slice(1).split("/");
-  const owner = ME.kind === "owner";
+  const owner = !asUser();
   screen = SCREENS[want] && (owner || PUBLIC_SCREENS.includes(want)) ? want : owner ? "overview" : "servers";
   for (const k in SCREENS) $("#screen-" + k).hidden = k !== screen;
   document.querySelectorAll(".navlink").forEach(a =>
@@ -533,6 +552,7 @@ function route() {
   if (screen === "servers") dash("dashRoute", rest);
   if (screen === "commands") dash("showGuide");
   if (screen === "profile") dash("showProfile");
+  if (screen !== "servers" && window.paintRail) window.paintRail();
 }
 addEventListener("hashchange", route);
 // dashboard.js draws Servers, Commands and Bot profile. It can arrive after this script has already
@@ -598,7 +618,7 @@ function paintStatus() {
   $("#btn-start").title = !last.has_token ? "Add the Discord token in Settings first." : alive ? "It is already running." : "";
   $("#btn-stop").disabled = !alive && !p.restart_pending;
   $("#btn-restart").disabled = !alive;
-  $("#crumb-s").textContent = SEAL[st][2];
+  $("#crumb-s").textContent = asUser() ? "" : SEAL[st][2];  // users (and a preview of them) see no bot status
 
   // seal
   const [tone, glyph, word] = SEAL[st];
@@ -682,6 +702,7 @@ function paintBanner(st, p) {
 
 /* the companion walks while all is well, mines during an update, hurts after a crash */
 function paintCompanion(st, playing) {
+  if (asUser()) return;  // users' fox just says hello (applyView)
   const fox = last.updating ? "mine" : st === "crashed" ? "hurt" : st === "unfinished" ? "placeblock" : st === "stopped" ? "idle" : "walk";
   const sprite = $("#cmp-sprite");
   if (!sprite.src.endsWith(M(fox))) sprite.src = M(fox);
@@ -1197,20 +1218,61 @@ async function showLanding(err) {
 
 /* ---------- start ---------- */
 let timers = [];
+function applyView() {
+  const owner = !asUser();
+  // A Discord sign-in sees only the Servers page: no power buttons, no log, no panel settings.
+  document.querySelectorAll("[data-owner], .navlink[data-tab=commands]").forEach(el => el.hidden = !owner);
+  $("#rail-tag").textContent = owner ? "Control panel" : "Dashboard";
+  $(".rail-brand").setAttribute("href", owner ? "#overview" : "#servers");
+  $("#power").hidden = $("#conn").hidden = !owner;
+  $("#who").hidden = owner;
+  $("#preview-bar").hidden = !ME.preview;
+  if (!owner) $("#crumb-s").textContent = "";
+  document.body.classList.toggle("previewing", !!ME.preview);
+  if (!owner) {
+    const name = ME.preview ? "Preview" : ME.user ? ME.user.name : "";
+    $("#who-name").textContent = name;
+    const sprite = $("#cmp-sprite");
+    if (!sprite.src.endsWith(M("walk"))) sprite.src = M("walk");
+    $("#cmp").classList.remove("still");
+    $("#cmp-say").textContent = ME.preview ? "Hi! This is the users' view" : `Hi${ME.user ? ", " + ME.user.name : ""}!`;
+  } else if (last) paintStatus();  // back from a preview: the fox reports on the bot again
+  paintPreviewBar();
+  if (window.paintRail) window.paintRail();
+}
+function paintPreviewBar() {
+  document.querySelectorAll("#pv-seg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.layout === previewLayout)));
+  const live = ME.layout || "servers";
+  $("#pv-live").innerHTML = `Users see <b>version ${live === "tabs" ? 2 : 1}</b>`;
+  $("#pv-use").disabled = previewLayout === live;
+}
+$("#preview-btn").onclick = async () => {
+  if (!ME.layout) try { ME.layout = (await fetch("/api/auth").then(r => r.json())).layout; } catch {}
+  ME.preview = true;
+  previewLayout = ME.layout || "servers";
+  applyView();
+  if (location.hash.startsWith("#servers")) route(); else location.hash = "#servers";
+};
+document.querySelectorAll("#pv-seg button").forEach(b => b.onclick = () => { previewLayout = b.dataset.layout; paintPreviewBar(); route(); });
+$("#pv-use").onclick = async () => {
+  try {
+    await api("/api/settings", {method: "POST", body: {user_layout: previewLayout}});
+    ME.layout = previewLayout;
+    paintPreviewBar();
+    toast("ok", `Everyone gets version ${previewLayout === "tabs" ? 2 : 1}`, "People who sign in with Discord see this side menu from their next page load.");
+  } catch (e) { toast("bad", "That wasn't saved", e.message); }
+};
+$("#pv-exit").onclick = () => { ME.preview = false; applyView(); location.hash = "#overview"; };
+
 function enterApp(me) {
   if (me) window.ME = me;
   const owner = ME.kind === "owner";
   $("#gate").hidden = true;
   $("#shell").hidden = false;
-  paintTheme();
-  // A Discord sign-in sees only the Servers page: no power buttons, no log, no panel settings.
-  document.querySelectorAll("[data-owner], .navlink[data-tab=commands]").forEach(el => el.hidden = !owner);
   $("#landing").hidden = true;
-  $("#rail-tag").textContent = owner ? "Control panel" : "Dashboard";
-  $(".rail-brand").setAttribute("href", owner ? "#overview" : "#servers");
-  $("#power").hidden = $("#cmp").hidden = $("#conn").hidden = !owner;
-  $("#who").hidden = owner;
-  if (!owner && ME.user) $("#who-name").textContent = ME.user.name;
+  paintTheme();
+  $("#cmp").hidden = false;  // the fox walks for everyone
+  applyView();
   timers.forEach(clearInterval);
   timers = [];
   if (owner) {
@@ -1247,7 +1309,7 @@ addEventListener("beforeunload", () => { leaving = true; });
     return;
   }
   // /administrator wants the owner: a Discord sign-in there still gets the password form
-  if (a.logged_in && (a.kind === "owner" || !ADMIN)) enterApp({kind: a.kind, user: a.user});
+  if (a.logged_in && (a.kind === "owner" || !ADMIN)) enterApp({kind: a.kind, user: a.user, layout: a.layout});
   else if (ADMIN) {
     showGate(a.setup);
     if (errText) gateError(errText);

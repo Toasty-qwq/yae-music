@@ -29,8 +29,8 @@ SECRET_KEYS = {"discord_token", "spotify_client_secret", "oauth_client_secret"}
 INT_KEYS = {"default_volume": (0, 200), "idle_timeout": (0, 1440), "max_playlist": (1, 5000),
             "max_queue": (1, 10000)}
 BOOL_KEYS = {"autostart", "auto_restart", "update_ytdlp_on_start"}
-CHOICE_KEYS = {"dash_permission": ("administrator", "manage_guild")}
-PANEL_ONLY = {"dash_permission", "oauth_client_secret", "autostart", "auto_restart", "update_ytdlp_on_start"}
+CHOICE_KEYS = {"dash_permission": ("administrator", "manage_guild"), "user_layout": ("servers", "tabs")}
+PANEL_ONLY = {"dash_permission", "user_layout", "oauth_client_secret", "autostart", "auto_restart", "update_ytdlp_on_start"}
 STR_KEYS = {"discord_token", "spotify_client_id", "spotify_client_secret", "ffmpeg_path", "public_url",
             "oauth_client_secret"}
 
@@ -98,7 +98,8 @@ async def auth_state(request):
     s = auth.session(request.cookies.get(auth.COOKIE))
     return web.json_response({"setup": auth.needs_setup(), "logged_in": s is not None,
                               "kind": s["k"] if s else None, "user": (s or {}).get("u"),
-                              "discord_login": discord_login.configured()})
+                              "discord_login": discord_login.configured(),
+                              "layout": settings.load().get("user_layout") or "servers"})
 
 
 async def setup(request):
