@@ -212,12 +212,60 @@
 .rail-gname .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* the owner's "See what users see" */
 .rail-preview{position:relative;z-index:2;margin:10px 14px 0;justify-content:center;width:calc(100% - 28px)}
+#rail .rail-preview{color:var(--band-fg)}
+#rail .rail-preview::after{background:transparent;border-color:var(--band-rule)}
+#rail .rail-preview:hover::after{background:var(--band-card);border-color:var(--shrine)}
 /* the bar over a preview */
 .preview-bar{position:sticky;top:0;z-index:calc(var(--z-nav) + 1);display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;
-  padding:10px 16px;background:var(--plum);color:#fff;border-bottom:var(--edge) solid var(--slab-bg);font-size:13px}
+  padding:10px 16px;background:#4a3157;color:#fff;border-bottom:var(--edge) solid var(--slab-bg);font-size:13px}
 .preview-bar .pv-what{display:inline-flex;align-items:center;gap:8px}
 .preview-bar .pv-live{font-family:var(--mono);font-size:11px;letter-spacing:.04em;opacity:.9}
-.preview-bar .seg button{background:color-mix(in srgb,#000 22%,transparent);color:#fff}
-.preview-bar .seg button[aria-pressed="true"]{background:#fff;color:var(--plum)}
+/* the bar is the same purple in every theme, so nothing in it takes the page's colours */
+.preview-bar b{color:inherit}
+.preview-bar .seg{background:#3a2545;border-color:rgba(255,255,255,.55)}
+.preview-bar .seg button{background:transparent;color:#fff}
+.preview-bar .seg button + button{border-left-color:rgba(255,255,255,.55)}
+.preview-bar .seg button[aria-pressed="true"]{background:#fff;color:#4a3157}
 .preview-bar .btnrow{margin-left:auto;gap:8px}
 .preview-bar .btn.ghost{color:#fff;border-color:#fff}
+
+/* ---- Themes: Default (the dark theme), Dark (deeper purple), Light (pink, nearly white) ----
+   tokens.css is generated from the design system, so the two additions live here. */
+:root[data-theme="dark"][data-tone="deep"]{
+  --paper:#0c0713;--paper-2:#120b1b;--paper-3:#191024;
+  --card:#160e21;--card-2:#1c1329;--rule:#2f2042;--rule-2:#20152f;
+  --band-bg:#0e0817;--band-card:#1a1027;--band-rule:#2e1f40;--band-mid:#b8a3c4;
+  --sakura-soft:#2a1830;--rose-soft:#30182a;--plum-soft:#241834;--gold-soft:#2b2214;
+  --sage-soft:#16261d;--amber-soft:#2d2012;--danger-soft:#311a22;--info-soft:#182033;--shrine-soft:#30182a;
+  --pattern-ink:rgba(201,170,209,.05);
+}
+/* Light: the side menu goes light with the page. Only the menu: the lacquer plaques elsewhere
+   are meant to stay dark, so the band colours change inside #rail and nowhere else. */
+:root[data-theme="light"] #rail{
+  --band-bg:#f8e8ed;--band-card:#fdf2f5;--band-rule:#e8cfd8;--band-fg:#2e2432;--band-mid:#685262;
+}
+:root[data-theme="light"] #rail .navlink:hover,:root[data-theme="light"] #rail .fleetrow:hover{color:var(--rose)}
+:root[data-theme="light"] #rail .rail-brand .tag,:root[data-theme="light"] #rail .navlink .nk,
+:root[data-theme="light"] #rail .rail-back{color:var(--shrine-deep)}  /* small text: the deeper rose reads on pink */
+:root[data-theme="light"] #rail .navlink[aria-current="page"] .nk{color:inherit}
+:root[data-theme="light"] #rail .navlink[aria-current="page"] .count{background:rgba(255,255,255,.25)}
+
+/* The theme menu (opens upward from the button in the side menu's footer) */
+.theme-pick{position:relative}
+.theme-menu{position:absolute;left:0;bottom:calc(100% + 10px);z-index:30;width:236px;padding:8px;
+  background-color:var(--card);background-image:var(--washi);color:var(--text);
+  border:var(--edge) solid var(--slab-bg);box-shadow:var(--lift-2);display:grid;gap:4px}
+.theme-menu[hidden]{display:none}
+.tm-head{margin:2px 6px 4px;font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
+.theme-menu button{display:flex;align-items:center;gap:12px;width:100%;padding:8px 10px;text-align:left;cursor:pointer;
+  background:transparent;color:var(--text);border:2px solid transparent;font:inherit}
+.theme-menu button:hover,.theme-menu button:focus-visible{background:var(--paper-2);border-color:var(--rule);outline:none}
+.theme-menu button[aria-checked="true"]{border-color:var(--rose);background:var(--rose-soft)}
+.tm-words{display:grid;gap:1px;min-width:0}
+.tm-words b{font-family:var(--num);font-weight:800;font-size:13.5px}
+.tm-words small{font-size:11.5px;color:var(--mid)}
+.tm-sw{display:inline-flex;flex:none;border:2px solid var(--slab-bg)}
+.tm-sw i{width:11px;height:26px}
+.tm-default i:nth-child(1){background:#15101a}.tm-default i:nth-child(2){background:#221a29}.tm-default i:nth-child(3){background:#f2879f}
+.tm-deep i:nth-child(1){background:#0c0713}.tm-deep i:nth-child(2){background:#1c1329}.tm-deep i:nth-child(3){background:#c9aad1}
+.tm-light i:nth-child(1){background:#fbf3f0}.tm-light i:nth-child(2){background:#f8e8ed}.tm-light i:nth-child(3){background:#b23f5c}

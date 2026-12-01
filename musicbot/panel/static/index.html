@@ -8,10 +8,12 @@
 <script>
   // Theme and motion before the first paint, so nothing flashes.
   (function () {
+    // "dark" is Default, "deep" is Dark (the dark theme, deeper purple), "light" is Light (pink, nearly white)
     var d = document.documentElement, t = null;
     try { t = localStorage.getItem("theme"); } catch (e) {}
-    if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    d.setAttribute("data-theme", t);
+    if (t !== "light" && t !== "deep") t = "dark";
+    d.setAttribute("data-theme", t === "light" ? "light" : "dark");
+    if (t === "deep") d.setAttribute("data-tone", "deep");
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) d.classList.add("js-motion");
   })();
 </script>
@@ -111,7 +113,15 @@
       </button>
     </div>
     <div class="rail-foot">
-      <button class="btn sm ghost icon" type="button" id="theme-btn" aria-label="Use the dark theme"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="theme-ico" d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
+      <div class="theme-pick">
+        <button class="btn sm ghost icon" type="button" id="theme-btn" aria-label="Theme" aria-haspopup="menu" aria-expanded="false" aria-controls="theme-menu"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="theme-ico" d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
+        <div class="theme-menu" id="theme-menu" role="menu" aria-label="Theme" hidden>
+          <p class="tm-head">Theme</p>
+          <button type="button" role="menuitemradio" data-theme-pick="dark"><span class="tm-sw tm-default" aria-hidden="true"><i></i><i></i><i></i></span><span class="tm-words"><b>Default</b><small>Dark, as it is now</small></span></button>
+          <button type="button" role="menuitemradio" data-theme-pick="deep"><span class="tm-sw tm-deep" aria-hidden="true"><i></i><i></i><i></i></span><span class="tm-words"><b>Dark</b><small>Darker, deep purple</small></span></button>
+          <button type="button" role="menuitemradio" data-theme-pick="light"><span class="tm-sw tm-light" aria-hidden="true"><i></i><i></i><i></i></span><span class="tm-words"><b>Light</b><small>Pink, nearly white</small></span></button>
+        </div>
+      </div>
       <button class="btn sm ghost" type="button" id="logout-btn"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg><span>Sign out</span></button>
       <span class="conn ok" id="who" hidden><span id="who-name"></span></span>
       <span class="conn" id="conn"><span class="conn-lamp" aria-hidden="true"></span><span id="conn-word">Linking</span></span>
@@ -566,17 +576,38 @@ function dash(name, ...args) {
 $("#railtoggle").onclick = () => document.body.classList.toggle("rail-open");
 
 /* ---------- theme ---------- */
-function paintTheme() {
-  const dark = document.documentElement.dataset.theme === "dark";
-  $("#theme-ico").setAttribute("d", dark ? ICON.sun : ICON.moon);
-  $("#theme-btn").setAttribute("aria-label", dark ? "Use the light theme" : "Use the dark theme");
-}
-$("#theme-btn").onclick = () => {
-  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  document.documentElement.dataset.theme = next;
-  try { localStorage.setItem("theme", next); } catch {}
+const THEMES = {dark: "Default", deep: "Dark", light: "Light"};
+const themeNow = () => { const d = document.documentElement.dataset; return d.theme === "light" ? "light" : d.tone === "deep" ? "deep" : "dark"; };
+function setTheme(t) {
+  const d = document.documentElement;
+  d.dataset.theme = t === "light" ? "light" : "dark";
+  if (t === "deep") d.dataset.tone = "deep"; else delete d.dataset.tone;
+  try { localStorage.setItem("theme", t); } catch {}
   paintTheme();
-};
+}
+function paintTheme() {
+  const t = themeNow();
+  $("#theme-ico").setAttribute("d", t === "light" ? ICON.sun : ICON.moon);
+  $("#theme-btn").setAttribute("aria-label", `Theme: ${THEMES[t]}`);
+  document.querySelectorAll("[data-theme-pick]").forEach(b => b.setAttribute("aria-checked", String(b.dataset.themePick === t)));
+}
+const themeItems = () => [...document.querySelectorAll("[data-theme-pick]")];
+function themeMenu(open) {
+  $("#theme-menu").hidden = !open;
+  $("#theme-btn").setAttribute("aria-expanded", String(open));
+  if (open) (themeItems().find(b => b.dataset.themePick === themeNow()) || themeItems()[0]).focus();
+}
+$("#theme-btn").onclick = () => themeMenu($("#theme-menu").hidden);
+themeItems().forEach(b => b.onclick = () => { setTheme(b.dataset.themePick); themeMenu(false); $("#theme-btn").focus(); });
+$("#theme-menu").addEventListener("keydown", e => {
+  const items = themeItems(), i = items.indexOf(document.activeElement);
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
+  }
+});
+document.addEventListener("click", e => { if (!$("#theme-menu").hidden && !e.target.closest(".theme-pick")) themeMenu(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#theme-menu").hidden) { themeMenu(false); $("#theme-btn").focus(); } });
 
 /* ---------- state ---------- */
 let last = null, lastAt = 0, inviteUrl = null, linked = false;
