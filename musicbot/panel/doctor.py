@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import importlib.metadata
+import json
+import os
 import shutil
 import sqlite3
 import sys
@@ -21,7 +23,9 @@ if TYPE_CHECKING:
     from .supervisor import Supervisor
 
 DISCORD = "https://discord.com/api/v10"
-TEST_VIDEO = "https://www.youtube.com/watch?v=jNQXAC9IVRw"  # "Me at the zoo": the first video, never going away
+# An ordinary music video: YouTube guards those, so it fails when songs fail ("Me at the zoo", the
+# first video ever, kept playing while most songs were refused)
+TEST_VIDEO = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
 MEMBERS = (1 << 14) | (1 << 15)    # ApplicationFlags gateway_guild_members(_limited)
 CONTENT = (1 << 18) | (1 << 19)    # ApplicationFlags gateway_message_content(_limited)
 PORTAL = "https://discord.com/developers/applications"
@@ -250,30 +254,35 @@ class Doctor:
 
     async def _youtube(self) -> None:
         step = self._step("YouTube playback")
-        cmd = [sys.executable, "-m", "yt_dlp", "--no-warnings", "--no-playlist", "--socket-timeout", "15",
-               "-f", "bestaudio[acodec=opus]/bestaudio/best", "--get-url", TEST_VIDEO]
         cookies = settings.COOKIES_FILE.is_file()
-        if cookies:
-            cmd[3:3] = ["--cookies", str(settings.COOKIES_FILE)]
-        proc = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        # the bot's own code plays a few seconds, in a process of its own: that has the new yt-dlp
+        proc = await asyncio.create_subprocess_exec(
+            sys.executable, "-m", "musicbot.bot.sources", TEST_VIDEO, cwd=str(settings.ROOT),
+            env={**os.environ, "DATA_DIR": str(settings.DATA_DIR), "PYTHONIOENCODING": "utf-8"},
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         try:
             out, err = await asyncio.wait_for(proc.communicate(), 120)
         except asyncio.TimeoutError:
             proc.kill()
             self._end(step, "warn", "YouTube took over two minutes to answer. It may be slow right now; try again later.")
             return
-        if proc.returncode == 0 and out.decode().strip().startswith("http"):
-            self._end(step, "ok", "A test video loads fine" + (" (with your cookies)." if cookies else "."))
+        try:
+            result = json.loads(out.decode("utf-8", "replace").strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            result = {"ok": False, "error": ""}
+        if result["ok"]:
+            self._end(step, "ok", "A test song really plays" + ("." if result["route"] == "default" else
+                      f". YouTube refused yt-dlp's usual way, so the bot uses another one ({result['route']})."))
             return
         text = err.decode("utf-8", "replace")
-        last = next((ln for ln in reversed(text.splitlines()) if ln.strip()), "no message")[-220:]
-        if "not a bot" in text or "Sign in to confirm" in text:
+        last = result["error"] or next((ln for ln in reversed(text.splitlines()) if ln.strip()), "no message")[-220:]
+        if "not a bot" in text or "Sign in to confirm" in text or "asking this server to sign in" in last:
             self._end(step, "warn", ("YouTube asks the bot to sign in again: the cookies have run out. Export a fresh cookies.txt "
                                      "and upload it below.") if cookies else
                       "YouTube wants proof the bot isn't a robot. Upload a cookies.txt from a browser signed in to YouTube (below).",
                       {"label": "Upload cookies", "run": "cookies"})
         else:
-            self._end(step, "fail", f"The test video doesn't load. yt-dlp says: {last}")
+            self._end(step, "fail", f"The test song doesn't play: {last}")
 
     async def _spotify(self) -> None:
         step = self._step("Spotify keys")

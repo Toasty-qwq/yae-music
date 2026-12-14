@@ -14,7 +14,9 @@ import logging
 import re
 import time
 import unicodedata
+import urllib.error
 import urllib.parse
+import urllib.request
 from dataclasses import dataclass, field
 
 import yt_dlp
@@ -25,6 +27,8 @@ from . import spotify
 log = logging.getLogger("musicbot.sources")
 
 URL = re.compile(r"^https?://", re.I)
+YOUTUBE_VIDEO = re.compile(r"^https?://(?:www\.|m\.|music\.)?(?:youtube\.com/(?:watch\?(?:[^#]*&)?v=|shorts/|live/|embed/)"
+                           r"|youtu\.be/)[\w-]{11}", re.I)
 STREAM_TTL = 3 * 3600  # re-resolve a stream URL older than this
 # words that usually mean "not the studio version" — penalised unless the Spotify title has them
 OFF_VERSIONS = ("live", "cover", "karaoke", "instrumental", "remix", "nightcore", "sped up",
@@ -48,6 +52,7 @@ class Track:
     stream_url: str | None = None
     headers: dict = field(default_factory=dict)
     resolved_at: float = 0.0
+    route: str | None = None          # how YouTube was asked for the stream (see ROUTES)
     retried: bool = False             # one fresh-URL retry after a stream dies at once
 
     @property
@@ -65,7 +70,8 @@ def _ydl_opts(**extra) -> dict:
         "no_warnings": True,
         "noprogress": True,
         "noplaylist": True,
-        "format": "bestaudio[acodec=opus]/bestaudio/best",
+        # no audio-only stream: a small video will do, only its sound is used
+        "format": "bestaudio[acodec=opus]/bestaudio/best[height<=480]/best",
         "default_search": "ytsearch",
         "socket_timeout": 15,
         "extractor_retries": 2,
@@ -94,6 +100,77 @@ class _YtdlLogger:
 def _extract(target: str, **extra) -> dict:
     with yt_dlp.YoutubeDL(_ydl_opts(**extra)) as ydl:
         return ydl.extract_info(target, download=False)
+
+
+# ---- YouTube: a link that really plays ------------------------------------------------------------
+#
+# YouTube hands out audio links that it then refuses with "403 Forbidden", depending on which of its
+# apps yt-dlp poses as, and that changes every few weeks (yt-dlp 2026.12.12's own first choice was
+# refused for most songs). So a link is opened before it is used, and when it's refused the next
+# route is tried. The route that worked goes first from then on.
+
+ROUTES = ("default", "visionos", "web_embedded", "mweb")  # default = whatever yt-dlp itself picks
+_routes = list(ROUTES)
+
+
+def _route_opts(route: str) -> dict:
+    if route == "default":
+        return {}
+    opts: dict = {"extractor_args": {"youtube": {"player_client": [route]}}}
+    if route == "visionos":
+        opts["cookiefile"] = None  # this one can't sign in; yt-dlp would skip it
+    return opts
+
+
+def _refused(url: str, headers: dict) -> bool:
+    """Does YouTube turn this link down? Asked the way FFmpeg asks, but only the first byte is read."""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={**headers, "Range": "bytes=0-"}), timeout=10) as r:
+            r.read(1)
+    except urllib.error.HTTPError as e:
+        return e.code in (401, 403, 404, 410)
+    except OSError:
+        pass  # slow or a hiccup: FFmpeg reconnects by itself, so let it try
+    return False
+
+
+def _resolve(url: str) -> dict:
+    """``_extract`` for one video; on YouTube, with a stream link that answers."""
+    if not YOUTUBE_VIDEO.match(url):
+        return _extract(url)
+    error, refused = None, False
+    for route in list(_routes):
+        try:
+            info = _extract(url, **_route_opts(route))
+        except Exception as e:  # noqa: BLE001
+            if "private video" in str(e).lower():
+                raise
+            error = error or e
+            continue
+        stream = _stream_of(info)
+        if not stream:
+            continue
+        if _refused(stream, info.get("http_headers") or {}):
+            refused = True
+            log.info("YouTube refused the %s link of %s; trying another way", route, url)
+            continue
+        if _routes[0] != route:
+            log.info("YouTube plays through the %s route; using it first from now on", route)
+            _routes.remove(route)
+            _routes.insert(0, route)
+        info["_route"] = route
+        return info
+    if error and (not refused or "sign in" in str(error).lower()):  # cookies would help: say that
+        raise error
+    raise ResolveError("YouTube refuses to send the audio of that video right now. "
+                       "Try again later, or try another upload of it.")
+
+
+def distrust(t: Track) -> None:
+    """The link answered but the stream died at once: ask YouTube another way next time."""
+    if t.route in _routes:
+        _routes.remove(t.route)
+        _routes.append(t.route)
 
 
 async def _run(fn, *args, **kwargs):
@@ -144,7 +221,8 @@ async def search(query: str, *, spotify_client: spotify.Spotify, limit: int) -> 
 
     if URL.match(query):
         try:
-            info = await _run(_extract, query, extract_flat="in_playlist", playlistend=limit)
+            info = await (_run(_resolve, query) if YOUTUBE_VIDEO.match(query) else
+                          _run(_extract, query, extract_flat="in_playlist", playlistend=limit))
         except Exception as e:  # noqa: BLE001
             raise ResolveError(_friendly(e)) from e
         if info.get("_type") == "playlist" or info.get("entries") is not None:
@@ -197,14 +275,19 @@ def _from_full(info: dict) -> Track:
     return t
 
 
+def _stream_of(info: dict) -> str | None:
+    if info.get("url"):
+        return info["url"]
+    fmts = [f for f in info.get("requested_formats") or [] if f.get("acodec") not in (None, "none")]
+    return fmts[0]["url"] if fmts else None
+
+
 def _apply_stream(t: Track, info: dict) -> None:
-    url = info.get("url")
-    if not url:
-        fmts = [f for f in info.get("requested_formats") or [] if f.get("acodec") not in (None, "none")]
-        url = fmts[0]["url"] if fmts else None
+    url = _stream_of(info)
     if not url:
         raise ResolveError("No audio stream found.")
     t.stream_url = url
+    t.route = info.get("_route")
     t.headers = dict(info.get("http_headers") or {})
     t.resolved_at = time.time()
     t.duration = info.get("duration") or t.duration
@@ -221,7 +304,7 @@ async def ensure_stream(t: Track) -> None:
     if not t.url and t.search:
         t.url = await _match(t)
     try:
-        info = await _run(_extract, t.url)
+        info = await _run(_resolve, t.url)
     except Exception as e:  # noqa: BLE001
         raise ResolveError(_friendly(e)) from e
     _apply_stream(t, info)
@@ -356,7 +439,7 @@ async def _verify_by_audio(t: Track, maybe: dict[str, tuple[float, str]]) -> tup
         return None
     for video_id, (_, label) in sorted(maybe.items(), key=lambda kv: kv[1][0])[:3]:
         try:
-            info = await _run(_extract, f"https://www.youtube.com/watch?v={video_id}")
+            info = await _run(_resolve, f"https://www.youtube.com/watch?v={video_id}")
             url = info.get("url")
             if not url:
                 continue
@@ -368,3 +451,25 @@ async def _verify_by_audio(t: Track, maybe: dict[str, tuple[float, str]]) -> tup
         if score >= verify.SAME_RECORDING:
             return video_id, label
     return None
+
+
+# ---- the panel's check-up: python -m musicbot.bot.sources <video> ---------------------------------
+
+def _test(url: str) -> dict:
+    """Play a few seconds of ``url`` the way the bot would, in a fresh process (so with the yt-dlp
+    that's installed now, not the one a running bot has loaded)."""
+    from . import verify
+    try:
+        info = _resolve(url)
+        heard = len(verify.decode(_stream_of(info), info.get("http_headers") or {}, max_seconds=5)) / verify.SR
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": _friendly(e)}
+    if heard < 3:
+        return {"ok": False, "error": "YouTube gave a link, but no sound came out of it."}
+    return {"ok": True, "route": info["_route"]}
+
+
+if __name__ == "__main__":
+    import json
+    import sys
+    print(json.dumps(_test(sys.argv[1])))

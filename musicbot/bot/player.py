@@ -225,14 +225,21 @@ class GuildPlayer:
                 if self._replay:          # seek
                     continue
                 # A stream that dies in its first seconds is usually an expired/blocked URL:
-                # resolve it again once before giving up.
-                if not self._skipped and played < 2 and (track.duration or 10) > 5 and not track.retried:
-                    log.warning("guild %s: %r stopped after %.1fs (%s); retrying with a fresh URL",
-                                self.guild_id, track.title, played, self._play_error)
-                    track.retried = True
+                # resolve it again once, another way, before giving up.
+                if not self._skipped and played < 2 and (track.duration or 10) > 5:
+                    sources.distrust(track)
                     track.stream_url = None
-                    self._replay = (track, offset)
-                    continue
+                    if not track.retried:
+                        log.warning("guild %s: %r stopped after %.1fs (%s); retrying with a fresh URL",
+                                    self.guild_id, track.title, played, self._play_error)
+                        track.retried = True
+                        self._replay = (track, offset)
+                        continue
+                    log.warning("guild %s: %r won't play; skipped", self.guild_id, track.title)
+                    track.retried = False
+                    if vc.is_connected():
+                        await self._say(ui.error(f"Skipped {ui.link_of(track)}: its audio stopped right away, twice."))
+                    continue  # not back into a loop: it would fail forever
                 if played >= 2:
                     track.retried = False
                 if self.loop is LoopMode.TRACK and not self._skipped:
