@@ -1,5 +1,9 @@
 # discord.py 2.7+ is required: Discord only lets bots into voice with DAVE encryption (via "davey").
 discord.py[voice]>=2.7.1,<3
+# Below 0.2 on purpose: discord.py 2.7.1 never makes the calls davey 0.2 needs to switch its keys, so
+# the bot shows as speaking but nobody hears it. Drop this line once a discord.py release supports
+# 0.2 (https://github.com/Rapptz/discord.py/pull/10548).
+davey>=0.1.7,<0.2
 # Unpinned on purpose: YouTube changes often and old yt-dlp versions stop working.
 # [deno] installs the JavaScript runtime yt-dlp needs for YouTube.
 yt-dlp[default,deno]
